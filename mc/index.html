@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="方块原野 VoxelCraft —— 在浏览器中直接运行的 Minecraft 风格体素沙盒游戏。" />
+  <meta name="description" content="方块原野 VoxelCraft —— 在浏览器中直接运行的 Minecraft 风格体素沙盒游戏，包含野怪、战斗、资源点事件、主线任务与营地成长。" />
   <title>方块原野 VoxelCraft · 网页体素沙盒</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2313263d'/%3E%3Cpath d='M32 9 55 22 32 35 9 22Z' fill='%239cf075'/%3E%3Cpath d='M9 22 32 35v21L9 43Z' fill='%2367c653'/%3E%3Cpath d='M55 22 32 35v21l23-13Z' fill='%234a9e3d'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./dist/game.css" />
@@ -15,8 +15,10 @@
 
     <!-- 全屏视觉滤镜 -->
     <div id="vignette" class="screen-fx"></div>
+    <div id="blood-overlay" class="screen-fx"></div>
     <div id="underwater-overlay" class="screen-fx"></div>
     <div id="damage-overlay" class="screen-fx"></div>
+    <div id="floating-layer" class="floating-layer" aria-hidden="true"></div>
 
     <!-- ================= HUD ================= -->
     <div id="hud" class="hidden">
@@ -36,10 +38,32 @@
         </div>
       </div>
 
+      <div class="hud-top-right">
+        <div class="tracker-card">
+          <div class="tracker-head">
+            <span class="tracker-dot"></span>冒险追踪
+            <span id="event-chip" class="event-chip hidden"><i></i><span id="event-chip-text">血月 01:15</span></span>
+          </div>
+          <div class="tracker-quest">
+            <b id="tracker-title">林间絮语</b>
+            <span id="tracker-progress" class="mono">0 / 4</span>
+          </div>
+          <div id="tracker-desc" class="tracker-desc">采集苔藓纤维</div>
+          <div class="tracker-bar"><i id="tracker-fill"></i></div>
+          <div id="tracker-hint" class="tracker-hint">按 J 打开冒险手册 · 领取奖励与查看图鉴</div>
+          <div id="tracker-chips" class="tracker-chips"></div>
+        </div>
+        <div class="poi-compass">
+          <span id="poi-arrow" class="poi-arrow">↑</span>
+          <span id="poi-text">星陨祭坛 · 48m</span>
+        </div>
+      </div>
+
       <div id="toast" class="toast" role="status"></div>
 
       <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i><b></b></div>
       <div id="target-name" class="target-name"></div>
+      <div id="interact-prompt" class="interact-prompt"><kbd>R</kbd><span id="interact-text"></span></div>
 
       <div id="mining-wrap" class="mining-wrap">
         <div id="mining-label" class="mining-label">挖掘中</div>
@@ -65,20 +89,36 @@
       </div>
 
       <div class="hud-bottom-center">
+        <div id="mob-card" class="mob-card">
+          <div class="mob-card-head">
+            <b id="mob-name">暮影行者</b>
+            <span id="mob-role" class="mob-role">夜行猎手</span>
+            <span id="mob-hp" class="mono">24 / 24</span>
+          </div>
+          <div class="mob-bar"><i id="mob-fill"></i></div>
+          <div id="mob-tip" class="mob-card-tip">左键攻击 · Q 切换铁剑 / 猎弓</div>
+        </div>
         <div id="item-name" class="item-name"></div>
         <div id="hotbar" class="hotbar" aria-label="快捷栏"></div>
       </div>
 
       <div class="hud-bottom-right">
+        <div id="tool-card" class="tool-card">
+          <div class="tool-title"><span>装备</span><kbd>Q</kbd></div>
+          <div class="tool-list">
+            <span class="tool-chip active" data-tool="build">建造</span>
+            <span class="tool-chip" data-tool="sword">铁剑</span>
+            <span class="tool-chip" data-tool="bow">猎弓</span>
+          </div>
+        </div>
         <div class="hint-card">
           <div class="hint-row"><kbd>W A S D</kbd><span>移动</span><kbd>空格</kbd><span>跳跃 / 上浮</span></div>
           <div class="hint-row"><kbd>Shift</kbd><span>疾跑 / 下降</span><kbd>F</kbd><span>飞行</span></div>
-          <div class="hint-row"><kbd>左键</kbd><span>挖掘</span><kbd>右键</kbd><span>放置</span></div>
-          <div class="hint-row"><kbd>E</kbd><span>背包</span><kbd>Esc</kbd><span>暂停</span></div>
+          <div class="hint-row"><kbd>左键</kbd><span>挖掘 / 攻击</span><kbd>右键</kbd><span>放置</span></div>
+          <div class="hint-row"><kbd>Q</kbd><span>切换装备</span><kbd>R</kbd><span>互动资源点</span></div>
+          <div class="hint-row"><kbd>E</kbd><span>背包</span><kbd>J</kbd><span>冒险手册</span><kbd>H</kbd><span>药剂</span></div>
         </div>
       </div>
-
-      <div id="save-indicator" class="save-indicator">进度已保存</div>
     </div>
 
     <!-- ================= 标题页 ================= -->
@@ -134,12 +174,12 @@
             <b>动态昼夜</b><span>日出、黄昏、星空与缓慢漂移的云层</span>
           </div>
           <div class="feature">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20 14.5 9.5" /><path d="M8.5 4.5c4-1.8 9 .6 11.5 5.2M3.8 10.8c1.8-4.2 5.7-7.1 10.2-7.1" /><path d="M14 6.5 17.5 10" /></svg>
-            <b>挖掘与建造</b><span>16 种方块、裂纹进度、碎屑粒子与音效</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 15 9M19 5l-4 4M5 5l4 4M19 19l-4-4" /><path d="M14 5h5v5M10 19H5v-5" /></svg>
+            <b>野怪与首领</b><span>七种定位各异的野怪，从苔团怪到远古石像</span>
           </div>
           <div class="feature">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4 10h16M10 10v10" /></svg>
-            <b>本地自动存档</b><span>地形改动、背包与位置都会替你记住</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.3 3 8 7.5 9.5 4.5-1.5 7.5-5.2 7.5-9.5V6z" /><path d="m9 12 2.2 2.2L15.2 10" /></svg>
+            <b>事件与成长</b><span>星陨雨、血月、可争夺资源点与五段主线任务</span>
           </div>
         </div>
       </div>
@@ -157,6 +197,10 @@
             <span><kbd>1-9 / 滚轮</kbd> 切换方块</span>
             <span><kbd>E</kbd> 打开背包</span>
             <span><kbd>F / 双击空格</kbd> 飞行</span>
+            <span><kbd>Q</kbd> 切换装备</span>
+            <span><kbd>R</kbd> 互动资源点</span>
+            <span><kbd>J</kbd> 冒险手册</span>
+            <span><kbd>H</kbd> 治疗药剂</span>
             <span><kbd>Esc</kbd> 暂停</span>
           </div>
         </div>
@@ -227,9 +271,14 @@
             <div class="pc-row"><span>切换飞行模式</span><div><kbd>F</kbd> 或双击 <kbd>空格</kbd></div></div>
             <div class="pc-row"><span>挖掘 / 放置方块</span><div><kbd>左键</kbd> / <kbd>右键</kbd></div></div>
             <div class="pc-row"><span>选取方块</span><div><kbd>鼠标中键</kbd></div></div>
+            <div class="pc-row"><span>切换装备（建造/铁剑/猎弓）</span><div><kbd>Q</kbd></div></div>
+            <div class="pc-row"><span>普通攻击 / 拉弓蓄力</span><div><kbd>左键</kbd></div></div>
             <div class="pc-row"><span>切换快捷栏</span><div><kbd>1</kbd>–<kbd>9</kbd> / <kbd>滚轮</kbd></div></div>
+            <div class="pc-row"><span>互动资源点</span><div><kbd>R</kbd></div></div>
+            <div class="pc-row"><span>冒险手册（任务/补给/图鉴）</span><div><kbd>J</kbd></div></div>
+            <div class="pc-row"><span>饮用治疗药剂</span><div><kbd>H</kbd></div></div>
             <div class="pc-row"><span>背包 / 暂停</span><div><kbd>E</kbd> / <kbd>Esc</kbd></div></div>
-            <p class="control-note">小提示：点击「继续游戏」后浏览器会接管鼠标；按 Esc 可随时回到这里。</p>
+            <p class="control-note">小提示：建造模式下左键对准野怪也能挥拳；按 Q 切换铁剑与猎弓后，左键专用于战斗。屏幕右上角的罗盘会指引当前任务相关的资源点。</p>
           </div>
         </div>
       </div>
@@ -273,6 +322,31 @@
             </div>
             <button id="btn-close-inv" class="btn btn-primary btn-block" type="button"><span>收起背包</span><kbd>E</kbd></button>
           </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 冒险手册 ================= -->
+    <section id="journal-screen" class="overlay modal-screen hidden">
+      <div class="modal-card journal-card">
+        <div class="modal-head">
+          <div>
+            <span class="modal-kicker">ADVENTURE HANDBOOK</span>
+            <h2>冒险手册</h2>
+          </div>
+          <p class="modal-sub">主线任务、战利品、营地补给与野怪图鉴都在这里 · 按 <kbd>J</kbd> 关闭</p>
+        </div>
+        <div id="journal-resources" class="journal-resources"></div>
+        <div id="journal-tabs" class="journal-tabs">
+          <button type="button" class="jtab active" data-tab="quests">任务</button>
+          <button type="button" class="jtab" data-tab="supplies">营地补给</button>
+          <button type="button" class="jtab" data-tab="bestiary">野怪图鉴</button>
+        </div>
+        <div id="journal-msg" class="journal-msg"></div>
+        <div id="journal-body" class="journal-body"></div>
+        <div class="journal-foot">
+          <span class="journal-foot-note">星尘可在营地兑换治疗药剂；击败不同野怪获得的素材还能解锁永久护符。</span>
+          <button id="btn-close-journal" class="btn btn-primary" type="button"><span>收起手册</span><kbd>J</kbd></button>
         </div>
       </div>
     </section>
